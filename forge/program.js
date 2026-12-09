@@ -46,6 +46,46 @@ export const schedule=[
  ]}
 ];
 export const bridge=ex('bridge','Glute bridge',2,12,75,{kind:'bodyweight',load:0,lower:true,swap:'light-rdl',cue:'Bodyweight. Move through a comfortable range.'});
+
+export const REVISED_START = '2026-12-14';
+const [chest, back, squat, shoulders, arms, hinge, recovery] = schedule;
+const [goblet, splitSquat, calves, deadBug] = squat.exercises;
+const [rdl, lunge] = hinge.exercises;
+const [overhead, inclineVolume, rearDelt] = shoulders.exercises;
+const revisedCalves = {...calves, sets:3, reps:20};
+export const revisedSchedule = [
+ { ...chest, exercises:[
+  {...bench, load:225, sets:4},
+  {...chest.exercises[1], sets:3},
+  chest.exercises[2],
+  ex('triceps-extension','Lying barbell triceps extension',2,12,75,{load:45,cue:'This is a starting weight. Use a lighter load if needed for controlled reps.'})
+ ]},
+ { ...back, exercises:[
+  ex('barbell-row','Barbell row',3,8,120,{load:155,cue:'Keep your torso steady. Stop the movement and flag it for Sunday review if it aggravates your back.'}),
+  back.exercises[0], {...back.exercises[1],name:'Kettlebell pullover'}, back.exercises[2]
+ ]},
+ { ...squat, title:'Lower body', subtitle:'+ core', exercises:[
+  {...goblet,sets:3}, {...splitSquat,reps:10}, revisedCalves, {...deadBug,reps:10,rest:60}
+ ]},
+ { ...shoulders, exercises:[
+  {...overhead, sets:4}, inclineVolume,
+  ex('lateral-raise','Plate lateral raise',3,15,75,{kind:'plate',load:5,cue:'Use one plate per hand. Start lighter if needed for controlled reps.'}),
+  rearDelt
+ ]},
+ { ...arms, exercises:[
+  arms.exercises[0], {...arms.exercises[1],name:'Kettlebell pullover'},
+  {...arms.exercises[2],sets:3}, {...arms.exercises[3],sets:3}
+ ]},
+ { ...hinge, title:'Lower body', subtitle:'+ posterior chain', exercises:[
+  {...rdl,sets:3,reps:10,rest:120,swap:undefined,cue:'Use a comfortable range. Stop the RDL and flag it for review if it aggravates your back.'},
+  {...lunge,reps:10}, revisedCalves, {...bridge,reps:15,swap:undefined}
+ ]},
+ { ...recovery, title:'Recovery', subtitle:'+ weekly review', mobility:'5–8 minutes', exercises:[
+  ...recovery.exercises, {...deadBug,rest:60}
+ ]}
+];
+
+export function planFor(date){return date>=REVISED_START ? revisedSchedule : schedule;}
 export function iso(date=new Date()){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;}
 export function validDate(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(new Date(s+'T12:00:00'))&&iso(new Date(s+'T12:00:00'))===s;}
 export function mondayOf(s=iso()){const d=new Date(s+'T12:00:00');d.setDate(d.getDate()-(d.getDay()+6)%7);return iso(d);}
@@ -59,18 +99,22 @@ function deloadLoad(e){
  return Math.max(0,Math.round(e.load*.8/5)*5);
 }
 export function getDay(start,index,swaps={},weights={}){
- const absoluteWeek=Math.floor(index/7),week=absoluteWeek%6,weekday=index%7,base=schedule[weekday];
+ const date=dateAt(start,index),revised=date>=REVISED_START;
+ const absoluteWeek=Math.floor(index/7),weekday=index%7;
+ const week=revised ? Math.floor(todayIndex(REVISED_START,date)/7)%6 : absoluteWeek%6;
+ const base=planFor(date)[weekday];
  const exercises=base.exercises.map(original=>{
   let e={...original};
   if(Number.isFinite(weights[e.id]))e.load=weights[e.id];
-  if(e.id==='light-rdl'&&swaps['light-rdl']==='bridge')e={...bridge};
+  if(!revised&&e.id==='light-rdl'&&swaps['light-rdl']==='bridge')e={...bridge};
+  if(revised)e.min=e.max=e.reps;
   if(week===3)e={...e,sets:Math.max(1,Math.ceil(e.sets/2)),load:deloadLoad(e)};
   return e;
  });
- return {...base,index,week,absoluteWeek,weekday,date:dateAt(start,index),phase:weeks[week],exercises};
+ return {...base,index,week,absoluteWeek,weekday,date,revised,phase:weeks[week],exercises};
 }
 export function estimatedMinutes(day){
- if(day.easy)return 15;
+ if(day.easy)return day.mobility ? 18 : 15;
  const work=day.exercises.reduce((n,e)=>n+e.sets*e.reps*4*(e.side?2:1)+(e.sets-1)*e.rest,0);
  return Math.ceil((480+work+Math.max(0,day.exercises.length-1)*90)/60)+2;
 }

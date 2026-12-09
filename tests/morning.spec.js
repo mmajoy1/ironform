@@ -31,6 +31,54 @@ test('weekly progression never compounds, never automatically increases lower wo
  expect(nextWeights(data,3,{'bench-strength':{weight:165,result:'complete'}},'worse')['bench-strength']).toBe(165);
  data.checkins['2026-11-23']={...data.checkins['2026-11-02'],nextWeights:lighter};expect(workoutFor(data,28).exercises[0].load).toBe(210);
 });
+test('the approved plan starts December 14 after a complete legacy Sunday',async({page,context})=>{
+ const data={...seed(),lastOpenedDate:'2026-12-13'};
+ data.weights['bench-strength']=235;
+ await page.clock.setFixedTime(new Date('2026-12-13T12:00:00'));
+ await page.addInitScript(({key,value})=>{
+  if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(value));
+ },{key:WEEKLY_KEY,value:data});
+ await page.goto('/?v=20261001b');
+ await expect(page.locator('.hero .kicker')).toContainText('Sunday, December 13');
+ await expect(page.locator('.workout-card')).toHaveCount(2);
+ await page.locator('.sunday-card button').click();
+ await page.locator('#backReview').selectOption('comfortable');
+ await page.locator('#timeReview').selectOption('fits');
+ await page.locator('[data-result="bench-strength"]').selectOption('complete');
+ await expect(page.locator('[data-next="bench-strength"]')).toHaveText('225 lb');
+ await page.getByRole('button',{name:'Save check-in',exact:true}).click();
+ await expect(page.locator('#reviewStatus')).toContainText('Monday starts with the approved revised plan');
+ await page.locator('.tabs [data-view="today"]').click();
+ const controller=()=>page.evaluate(()=>!!navigator.serviceWorker.controller);
+ await expect.poll(controller).toBe(true);
+ await page.clock.setFixedTime(new Date('2026-12-14T00:01:00'));
+ await context.setOffline(true);
+ await page.reload();
+ await expect(page.locator('.hero .kicker')).toContainText('Monday, December 14');
+ const expected=[
+  [[225,4,6,180],[145,3,10,120],[0,2,12,90],[45,2,12,75]],
+  [[155,3,8,120],[62,3,10,90],[40,2,12,90],[70,3,10,75]],
+  [[62,3,12,90],[35,2,10,90],[0,3,20,60],[0,2,10,60]],
+  [[115,4,6,180],[135,3,10,120],[5,3,15,75],[10,2,15,75]],
+  [[62,3,12,90],[40,2,12,90],[60,3,12,75],[145,3,10,120]],
+  [[175,3,10,120],[35,2,10,90],[0,3,20,60],[0,2,15,75]],
+  [[35,1,12,60],[45,1,12,60],[0,2,8,60]]
+ ];
+ const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),WEEKLY_KEY);
+ expect(saved.checkins['2026-12-07'].nextWeights['bench-strength']).toBe(240);
+ for(const [offset,prescriptions] of expected.entries()){
+  const day=workoutFor(saved,42+offset);
+  expect(day.exercises.map(e=>[e.load,e.sets,e.reps,e.rest])).toEqual(prescriptions);
+  await page.locator(`.days [data-day="${42+offset}"]`).click();
+  await expect(page.locator('.workout-card')).toHaveCount(prescriptions.length);
+ }
+ await expect(page.locator('#screen')).toContainText('5–8 minutes of comfortable mobility');
+ await expect(page.locator('.sunday-card')).toBeVisible();
+ await page.locator('.tabs [data-view="week"]').click();
+ await expect(page.locator('.week-list')).toContainText('Barbell row · 155 lb · 3 × 8');
+ await expect(page.locator('.week-list')).toContainText('Comfortable mobility · 5–8 minutes');
+ await context.setOffline(false);
+});
 test('old start date aligns to Monday while previous set records and Scripture credentials stay untouched',async({page})=>{
  const old=JSON.stringify({version:1,start:'2026-11-03',sessions:{keep:'untouched'},timer:null,increment:5});
  await page.addInitScript(old=>{localStorage.setItem('ironform:forge:v1',old);localStorage.setItem('ironform:bibleKey','fixture-only');},old);
