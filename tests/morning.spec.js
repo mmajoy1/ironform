@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import fs from 'node:fs';
 import {mondayOf,dateAt,todayIndex,getDay,estimatedMinutes} from '../forge/program.js';
 import {defaults,validWeekly,nextWeights,workoutFor,readWeekly,WEEKLY_KEY} from '../forge/weekly.js';
-import {dailyChapter} from '../forge/readings.js';
+import {curatedVerse,dailyChapter,DAILY_CACHE} from '../forge/readings.js';
 const seed=()=>({...defaults(),start:'2026-11-02',lastOpenedDate:'2026-11-22'});
 test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date('2026-11-22T12:00:00'));});
 async function start(page,hash='today/0'){
@@ -18,6 +18,52 @@ test('Monday calendar, fixed prescriptions, confirmed lower loads, and full-Bibl
  const readings=Array.from({length:1189},(_,i)=>dailyChapter(dateAt('2026-11-02',i)));
  expect(new Set(readings.map(r=>r.book+' '+r.ch)).size).toBe(1189);expect(new Set(readings.map(r=>r.book)).size).toBe(66);
  expect(new Set(readings.slice(0,7).map(r=>r.book)).size).toBeGreaterThan(4);
+});
+test('curated NKJV verses start December 11 and replace any stale cached verse for that date',async({page,context})=>{
+ const startDate='2026-12-11';
+ const rotation=Array.from({length:30},(_,i)=>curatedVerse(dateAt(startDate,i)).id);
+ expect(rotation.slice(0,7)).toEqual(['1CO.16.13','JOS.14.12','ACT.5.29','1SA.17.45','NEH.6.3','DAN.6.10','2TI.4.7']);
+ expect(new Set(rotation).size).toBe(30);
+ expect(curatedVerse(dateAt(startDate,30)).id).toBe(rotation[0]);
+ expect(curatedVerse('2026-12-10')).toBeNull();
+
+ const requests=[];
+ await page.clock.setFixedTime(new Date('2026-12-10T12:00:00'));
+ await page.addInitScript(({cacheKey,date})=>{
+  localStorage.setItem('ironform:bibleKey','connected-test-key');
+  localStorage.setItem('ironform:bible',JSON.stringify({id:'test-nkjv'}));
+  if(!localStorage.getItem(cacheKey))localStorage.setItem(cacheKey,JSON.stringify({
+   '2026-12-10':{ref:'Earlier reading',text:'Earlier cached reading'},
+   [date]:{ref:'Previous selection',text:'Stale cached verse for December 11'}
+  }));
+ },{cacheKey:DAILY_CACHE,date:startDate});
+ await page.route('https://rest.api.bible/v1/**',route=>{
+  const path=new URL(route.request().url()).pathname;
+  requests.push(path);
+  const id=path.split('/').at(-1);
+  return route.fulfill({json:{data:{id,content:`Test verse ${id}`}}});
+ });
+ await page.goto('/');
+ await expect(page.locator('#verseText')).toHaveText('Earlier cached reading');
+ expect(requests).toEqual([]);
+
+ await page.clock.setFixedTime(new Date('2026-12-11T00:01:00'));
+ await page.reload();
+ await expect(page.locator('#verseRef')).toHaveText('1 Corinthians 16:13');
+ await expect(page.locator('#verseText')).toHaveText('Test verse 1CO.16.13');
+ expect(requests).toEqual(['/v1/bibles/test-nkjv/verses/1CO.16.13']);
+ await page.evaluate(()=>navigator.serviceWorker.ready);
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
+ await context.setOffline(true);
+ await page.reload();
+ await expect(page.locator('#verseText')).toHaveText('Test verse 1CO.16.13');
+ await context.setOffline(false);
+
+ await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
+ await page.reload();
+ await expect(page.locator('#verseRef')).toHaveText('Joshua 14:12');
+ await expect(page.locator('#verseText')).toHaveText('Test verse JOS.14.12');
+ expect(requests.at(-1)).toBe('/v1/bibles/test-nkjv/verses/JOS.14.12');
 });
 test('weekly progression never compounds, never automatically increases lower work, and preserves deload baseline',()=>{
  const data=seed();expect(validWeekly(data)).toBe(true);

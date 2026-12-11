@@ -35,7 +35,7 @@ test('live November build upgrades to notebook workflow and preserves storage an
  await page.evaluate(async()=>{await(await caches.open('other-site-cache')).put('/other-site/test',new Response('keep'));});
  legacy=false;await page.route('https://rest.api.bible/**',r=>r.fulfill({status:503,json:{}}));
  await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update();});
- await expect.poll(()=>page.evaluate(()=>caches.keys())).toContain('ironform-forge-live:/ironform/:20261214-plan-1');
+ await expect.poll(()=>page.evaluate(()=>caches.keys())).toContain('ironform-forge-live:/ironform/:20261211-scripture-1');
  await expect.poll(()=>page.evaluate(()=>caches.keys())).not.toContain('ironform-forge-live:/ironform/:20261119-2');
  await page.reload();await expect(page.locator('.tabs [data-view="checkin"]')).toBeVisible();await expect(page.locator('.workout-card').first()).toBeVisible();
  expect(await page.evaluate(()=>localStorage.getItem('ironform:forge:v1'))).toBe(original);

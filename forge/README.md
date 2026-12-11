@@ -16,7 +16,7 @@ The copy button produces a plain-text check-in for the user to paste into their 
 
 ## Scripture and data
 
-Scripture selects a different chapter by calendar date across all 66 books, using a 1,189-chapter permutation before any chapter repeats. The verse comes from the actual API.Bible verse list for that chapter. Training blocks do not reset readings. The existing API.Bible key and Bible selection are preserved. The latest 90 fetched readings are cached for offline use; new readings need a connection and NKJV access. Verse text is rendered as text, not HTML.
+Starting December 11, 2026, Scripture rotates through 30 handpicked NKJV verses from both Testaments, beginning with 1 Corinthians 16:13. The rotation follows calendar dates and repeats after 30 days. Earlier dates retain their previous chapter selection. The app uses the existing API.Bible connection to fetch the full verse and caches the latest 90 fetched readings for offline use. A cached reading for a curated date is valid only if it matches the selected verse ID.
 
 Weekly settings and reviews use `ironform:forge:weekly:v1`. Original daily set records remain untouched in `ironform:forge:v1` and are downloadable through Settings. Weekly export/import excludes Scripture credentials. Invalid saved weekly data is not overwritten. Failed saves remain in memory with an export warning.
 
